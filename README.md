@@ -10,5 +10,5 @@
 * **`images/`** — Images for the Testing and Proofs section of the project
 
 ## Documentation
-* **[CI Guide]**(./CI/README.md) - covers step taken to containerize the web app with Docker.
-* **[CD Guide}**(./CD/README.md) - covers how to deploy the AWS EC2 and automate container refreshes
+* **[CI Guide](./CI/README.md)** - covers step taken to containerize the web app with Docker.
+* **[CD Guide](./CD/README.md)** - covers how to deploy the AWS EC2 and automate container refreshes
