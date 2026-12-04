@@ -9,6 +9,120 @@
 * **Volume Size:** 30 GB
 
 ### Security Group Config
-| Type | Protocol | Port | Soruce | Justification |
-| :--- | :------- | :--- | :----- | :------------ |
+| Type           | Protocol | Port   | Soruce                                                                                                                              | Justification                                                      |
+|:---------------|:---------|:-------|:------------------------------------------------------------------------------------------------------------------------------------|:-------------------------------------------------------------------|
+| **SSH**        | TCP      | `22`   | `163.182.48.194/32` (Home IP)                                                                                                       | restricts SSH access to personal home network                      |
+| **SSH**        | TCP      | `22`   | `130.108.0.0/16` (WSU)                                                                                                              | allows SSH access from Wright State University                     |
+| **Custom TCP** | TCP      | `8080` | `0.0.0.0/0` (Anywhere-IPv4)                                                                                                         | port the site runs on                                              |
+| **Custom TCP** | TCP      | `9000` | `9.234.106.48/28`, `9.234.98.160/28`, `9.234.98.176/28`, `192.30.252.0/22`, `185.199.108.0/22`, `140.82.112.0/20`, `143.55.64.0/20` | restricts webhook listeners to GitHub's official webhook IP ranges |
+| **Custom TCP** | TCP      | `9000` | `163.182.48.194/32` (Home IP)                                                                                                       | allows testing of webhook from my home network                     |
 
+### 2. Docker Setup on EC2
+`sudo apt update`
+
+`sudo apt install docker.io`
+
+`sudo systemctl start docker`
+
+`sudo systemctl enable docker`
+
+`sudo usermod -aG docker $USER`
+
+`newgrp docker`
+
+
+To confirm that the installation worked: `docker --version` and `docker run hello-world`
+
+pull and run container image: `docker pull loosegoose38/project6:latest` then `docker run -d --name webapp -p 8080:80 loosegoose38/project6:latest`
+
+`-it` vs `-d` Flags
+- `-it`: Attaches the terminal directly to the container's standard input and output.
+- `-d`: Runs the container in the background and returns control of the terminal.
+
+#### Verify its working
+1. Run `docker ps`
+2. `curl -I http://localhost:8080`
+3. Open `http://<ELASTIC_IP>:8080`
+
+### Scripting Container Application Refresh
+The refresh.sh bash script automates updating the running container on the EC2 instance.
+
+#### Test script
+1. Make the Script executable: ` chmod u+x refresh.sh`
+2. run it `./refresh.sh`
+3. run `docker ps` to verify that the container is up and running
+4. Reload `http://<ELASTIC_IP>:8080`
+
+[Bash Script](./deployment/refresh.sh)
+
+## Part 2 - Listen
+
+### Configuring a Webhook Listener on EC2 Instance
+
+#### Installing Webhook
+`sudo apt install -y webhook`
+
+#### Confirm it's working
+`webhook --versiom`
+
+`which webhook`
+
+#### Summary of Webhook Definition File
+The `hooks.json` defines a single hook we called `redeploy-webapp` that listens on part 9000 and executes our refresh script. To ensure it runs smoothly and at the right time, we implement three `and` trigger rules.
+- Signature Validation: Shared secret to verify that incoming request originates from GitHub.
+- Action Check: Ensures the GitHub actions workflow run has finished.
+- Conclusion Check: Ensures workflow succeeded and updated Docker with the image.
+
+#### Verifying the Definition File Loads
+`webhook -hooks /home/ubuntu/hooks.json -verbose`
+
+####  verify webhook is receiving payloads that trigger it
+- `sudo journalctl -u webhook -f` - lets you see incoming requests, signature validation results, and script execution
+- `docker ps` - before and after a webhook delivery to see new container id and time stamp.
+
+[Webhook file](./deployment/hooks.json)
+
+### Configuring a Webhook Service on EC2 Instance
+
+#### Summary of the Webhook Service File
+The `webhook.service` file runs webhook automatically in the background.
+- [Unit]: Describes the service and waits for both network.target and docker.service to be ready before starting.
+- [Service]: Runs as `User=ubuntu` and executes `/usr/bin/webhook -hooks /home/ubuntu/hooks.json -verbose`.
+- [Install]: Enable the service under `multi-user.target` so it start automatically when the EC2 instance starts up.
+
+#### Enabling and Starting service
+`sudo systemctl daemon-reload`
+
+`sudo systemctl enable webhook`
+
+`sudo systemctl start webhook`
+
+`sudo systemctl status webhook`
+
+#### verify webhook service is capturing payloads and triggering bash script
+
+- confirm `systemctl status webhook` shows active and enabled
+- stream the service logs `sudo journalctl -u webhook -f`
+- verify log shows the hook executing `refresh.sh` and `docker ps` shows the webapp container with a new container ID.
+
+[Service File](./deployment/webhook.service)
+
+## Testing and Proof
+
+![Instance and Security Group](./screenshots/Instance%20and%20Security%20Group.png)
+> EC2 instance running and security group inbound rules
+
+![Docker on the instance](./screenshots/Docker%20on%20the%20instance.png)
+> Terminal showing docker --version and docker ps running, no sudo
+
+![Site from your image](./screenshots/Site%20from%20your%20image.png)
+> Browser showing my site at its IP.
+
+![Refresh script](./screenshots/Refresh%20script.png)
+> Before and after show different container IDs
+
+![Hook loaded](./screenshots/Hook%20loaded.png)
+> Hooks properly loaded
+
+![Service, restart policy](./screenshots/Restart%20behavior%20Service%20.png)
+> Shows the restart policy is set to always, and the webhook service up and running
