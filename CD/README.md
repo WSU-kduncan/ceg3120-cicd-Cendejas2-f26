@@ -107,6 +107,34 @@ The `webhook.service` file runs webhook automatically in the background.
 
 [Service File](./deployment/webhook.service)
 
+## Part 3
+
+### Configuring a GitHub Webhook
+1. Open repo and navigate to **Settings -> Webhooks -> Add webhook**
+2. Set **Payload URL** to `http://13.222.74.103:9000/hooks/redeploy-webapp`
+3. Set **Content Type** to `application/json`
+4. Enter the same shared **Secret** defined in `deployment/hooks.json`
+5. under **Which events would you like to trigger this webhook?**, choose **Let me select individual events**, and check only **Workflow runs**
+6. click **webhook**
+
+> I chose the workflow run event because I need GitHub to only send the payload after the workflow is finished building and pushing the updated image to my DockerHub.
+
+#### Verifying Successful Payload Delivery
+To verify a successful delivery, navigate back to webhooks and this time click on the one you created and move over to its **Recent Deliveries** page and the latest delivery shows a green checkmark.
+
+
+#### Verifying only triggers when requests are coming from GitHub
+To verify, you can send a `POST` request without a valid `X-Hub-Signature-256`.
+
+### GitHub Webhooks vs. DockerHub Webhooks
+
+| Comparison   | GitHub Webhooks                                                                                                         | DockerHub Webhooks                                                                                 |
+|:-------------|:------------------------------------------------------------------------------------------------------------------------|:---------------------------------------------------------------------------------------------------|
+| Triggers     | Triggered by the workflow_run event, which fires right after GitHub Actions finishes pushing the new image to DockerHub | Triggered by an image push to the DockerHub repo, firing right after the new image tag is uploaded |
+| Verification | Sings every payload with `X-Hub-Signature-256` header with a shared secret.                                             | Verification relies on a secret token.                                                             |
+
+#### Deployment Choice
+For this I would use GitHub Webhooks for this deployment, Dockerhub lacks cryptographic payload signing. It also ensures that it runs only once the image is ready.
 ## Testing and Proof
 
 ![Instance and Security Group](./screenshots/Instance%20and%20Security%20Group.png)
@@ -126,3 +154,13 @@ The `webhook.service` file runs webhook automatically in the background.
 
 ![Service, restart policy](./screenshots/Restart%20behavior%20Service%20.png)
 > Shows the restart policy is set to always, and the webhook service up and running
+
+![Negative test](./screenshots/Negative%20test%20.png)
+> captures response of curl command and that the container ID did not change
+
+![Payload delivery](./screenshots/Payload%20delivery.png)
+> captures that are payload was successfully delivered
+
+![End to end](./screenshots/End%20to%20end.png)
+![End to end](./screenshots/end2.png)
+> Shows my new content being served on the browser as well as docker ps showing new container ID.
