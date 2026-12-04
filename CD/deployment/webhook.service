@@ -1,0 +1,12 @@
+[Unit]
+Description=GitHub Webhook Listener for Webapp CD
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=ubuntu
+ExecStart=/usr/bin/webhook -hooks /home/ubuntu/hooks.json -verbose
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
