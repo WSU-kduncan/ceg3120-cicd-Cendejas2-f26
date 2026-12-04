@@ -1,4 +1,4 @@
-# Continuous Deployment (CD) Documentation/
+# Continuous Deployment (CD) Documentation
 
 ## Continuous Deployment Project Overview
 
